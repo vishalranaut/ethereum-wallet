@@ -5,7 +5,8 @@ export default class Balance extends Component {
   constructor(props) {
     super(props);
 
-    this.seconds = process.env.REACT_APP_UPDATE_INTERVAL;
+    this.seconds = Number(process.env.REACT_APP_UPDATE_INTERVAL) || 10;
+    this.request = 0;
 
     this.state = {
       address: props.address,
@@ -17,48 +18,44 @@ export default class Balance extends Component {
 
   componentDidUpdate(prevProps) {
     if (this.props.address !== prevProps.address) {
-      this.setState({address: this.props.address});
-
-      var _this = this;
-
-      setTimeout(function() {
-        _this.updateBalance();
-      }, 500);
+      this.stopCounting();
+      clearTimeout(this.pending);
+      this.request++;
+      const address = this.props.address;
+      this.setState({address, balance: 0, isUpdating: false, seconds: this.seconds});
+      if (address) {
+        this.pending = setTimeout(() => this.updateBalance(), 500);
+      }
     }
-  }
-
-  updateMessage =  (message) => {
-    this.props.onUpdateMessage(message);
   }
 
   updateBalance() {
     this.stopCounting();
+    const address = this.props.address;
+    if (!address) return;
+    const request = ++this.request;
+    this.setState({isUpdating: true});
 
-    this.setState({
-      isUpdating: true
-    });
+    const host = process.env.REACT_APP_BACKEND_HOST;
+    const port = process.env.REACT_APP_BACKEND_PORT;
+    const url = host + ':' + port + '/api/getBalance?address=' + encodeURIComponent(address);
+    const finish = (values, message) => {
+      if (request !== this.request) return;
+      this.setState({...values, isUpdating: false, seconds: this.seconds});
+      this.startCounting();
+      if (message) this.props.onUpdateMessage(message);
+    };
 
-    let host = process.env.REACT_APP_BACKEND_HOST;
-    let port = process.env.REACT_APP_BACKEND_PORT;
-    let url = host + ':' + port + '/api/getBalance?address=' + this.state.address;
-
-    let _this = this;
-
-    axios.get(url).then(function(response) {
-      if (response.data.success && response.data.data) {
-        _this.setState({
-          balance: response.data.data,
-          isUpdating: false,
-          seconds: _this.seconds
-        });
-
-        _this.startCounting();
-      }
-
-      if (response.data.message) {
-        _this.updateMessage(response.data.message);
-      }
-    });
+    return axios.get(url).then(
+      ({data}) => {
+        if (data && data.success && data.data != null) {
+          finish({balance: data.data}, data.message);
+        } else {
+          finish({}, (data && data.message) || 'Could not refresh balance');
+        }
+      },
+      () => finish({}, 'Could not refresh balance')
+    );
   }
 
   tick() {
@@ -91,6 +88,8 @@ export default class Balance extends Component {
   }
 
   componentWillUnmount() {
+    this.request++;
+    clearTimeout(this.pending);
     this.stopCounting();
   }
 
