@@ -23,7 +23,7 @@ app.use(express.static('build'));
 app.get('/api/getBalance', function(req, res) {
   let address = req.query.address;
 
-  if (address) {
+  if (typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address)) {
     let url = 'https://api-ropsten.etherscan.io/api?module=account&action=balance&address=' + address + '&tag=latest&apikey=' + etherscanAPIKey;
 
     axios.get(url).then(function(response) {
@@ -42,8 +42,8 @@ app.get('/api/getBalance', function(req, res) {
 app.get('/api/getTransactions', function(req, res) {
   let address = req.query.address;
 
-  if (address) {
-    let url = 'http://api-ropsten.etherscan.io/api?module=account&action=txlist&sort=desc&address=' + address + '&apikey=' + etherscanAPIKey;
+  if (typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address)) {
+    let url = 'https://api-ropsten.etherscan.io/api?module=account&action=txlist&sort=desc&address=' + address + '&apikey=' + etherscanAPIKey;
 
     axios.get(url).then(function(response) {
       if (response.status == 200 && response.data.result) {
